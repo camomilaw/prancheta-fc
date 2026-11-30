@@ -1301,8 +1301,12 @@
     setupImport() { A.setup.importing = !A.setup.importing; A.render(); },
     applyImport() {
       const ta = document.getElementById('imptext');
-      try { const msg = A.importAny(ta.value, false); A.setup.importing = false; A.render(); A.toast(msg); }
-      catch (e) { A.toast('Não deu para importar: ' + e.message); }
+      const run = (txt) => { try { const msg = A.importAny(txt, false); A.setup.importing = false; A.render(); A.toast(msg); } catch (e) { A.toast('Não deu para importar: ' + e.message); } };
+      // arquivo da pasta de saves dos apps (compactado)
+      let o = null; try { o = ta.value.length < 5e7 && /"gz"\s*:/.test(ta.value) ? JSON.parse(ta.value) : null; } catch (e) { o = null; }
+      if (o && o.gz && P.unpackSave) { A.toast('Abrindo a carreira…'); P.unpackSave(o).then(run).catch((e) => A.toast('Não deu para importar: ' + e.message)); return; }
+      if (o && o.pfc === 'carreira' && o.game) { run(JSON.stringify(o.game)); return; }
+      run(ta.value);
     },
     leadTog(d, el) {
       A.st.leadOpen = !A.st.leadOpen;

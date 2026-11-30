@@ -71,17 +71,21 @@
   if (!fs) return;
   document.documentElement.classList.add('is-app', 'app-' + fs.kind);
 
-  // ---------- Gravar: cada save também vai para a pasta (no máximo a cada 4 s por espaço) ----------
+  // ---------- Gravar: os saves também vão para a pasta ----------
+  // Carreiras grandes vão compactadas (gzip em base64) e a pasta só é atualizada a cada 3 minutos,
+  // ao minimizar ou ao fechar: mandar 16 MB para o Android a cada semana gastava memória demais.
   const due = {};
   const flushOne = (n) => {
     const d = due[n]; if (!d) return Promise.resolve(); delete due[n]; clearTimeout(d.t);
-    const file = `{"pfc":"carreira","v":1,"slot":${n},"meta":${JSON.stringify(d.meta || {})},"game":${d.text}}`;
-    return fs.write(NAME(n), file).catch((e) => { if (!fs.warned) { fs.warned = true; A.toast('Não deu para gravar na pasta de saves: ' + (e && e.message ? e.message : e)); } });
+    const head = `{"pfc":"carreira","v":${d.blob ? 2 : 1},"slot":${n},"meta":${JSON.stringify(d.meta || {})},`;
+    const body = d.blob ? P.b64FromBlob(d.blob).then((b64) => `${head}"gz":"${b64}"}`) : Promise.resolve(`${head}"game":${d.text}}`);
+    return body.then((file) => fs.write(NAME(n), file)).catch((e) => { if (!fs.warned) { fs.warned = true; A.toast('Não deu para gravar na pasta de saves: ' + (e && e.message ? e.message : e)); } });
   };
-  P.onSlotSaved = (n, text, meta) => {
+  P.onSlotSaved = (n, text, meta, blob) => {
     const d = due[n] || (due[n] = {});
-    d.text = text; d.meta = meta;
-    if (!d.t) d.t = setTimeout(() => flushOne(n), 4000);
+    d.text = text; d.blob = blob || null; d.meta = meta;
+    if (document.visibilityState === 'hidden') { flushOne(n); return; } // app indo para o fundo: grava já
+    if (!d.t) d.t = setTimeout(() => flushOne(n), blob || (text && text.length > 4e6) ? 180000 : 4000);
   };
   P.onSlotDeleted = (n) => { delete due[n]; fs.remove(NAME(n)); };
   const flushAll = () => Promise.all(Object.keys(due).map((n) => flushOne(Number(n))));
@@ -100,7 +104,7 @@
       if (cur && f.mtime && f.mtime <= (cur.at || 0) + 3000) continue; // o jogo já tem esta versão
       try {
         const obj = JSON.parse(await fs.read(f.name));
-        const g = obj && obj.game; if (!g || !g.db || !g.cal) continue;
+        const g = obj && (obj.game || (obj.gz && P.unpackSave ? JSON.parse(await P.unpackSave(obj)) : null)); if (!g || !g.db || !g.cal) continue;
         const meta = obj.meta && obj.meta.club ? obj.meta : (() => { const c = g.db.clubs.find((x) => x.id === g.user); return { mgr: g.manager, club: c ? c.name : '?', badge: c ? P.badge(c, 48) : '', div: c ? c.div : 0, season: g.season, week: g.week, over: !!g.over }; })();
         if (cur && !f.mtime && (cur.at || 0) >= (meta.at || 0)) continue;
         await R.put(slot, JSON.stringify(g));

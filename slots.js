@@ -43,10 +43,19 @@
       t.onabort = () => rej(t.error);
     }));
   }
-  const put = (n, text) => tx('readwrite', (st) => st.put(text, n)).catch(() => {
+  // Compactação (gzip): a carreira normal tem ~16 MB de texto e cai para ~2 MB. Menos memória e gravação mais leve.
+  P.canGz = !!(window.CompressionStream && window.DecompressionStream && window.Blob && window.Response);
+  P.gzBlob = (text) => new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  P.gunzipBlob = (blob) => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  P.b64FromBlob = (blob) => blob.arrayBuffer().then((ab) => { const u = new Uint8Array(ab); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); });
+  P.blobFromB64 = (b64) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u]); };
+  // arquivo de carreira compactado ({ pfc, gz }) → texto JSON da carreira
+  P.unpackSave = (obj) => P.gunzipBlob(P.blobFromB64(obj.gz));
+  const put = (n, text, blob) => tx('readwrite', (st) => st.put(blob || text, n)).catch(() => {
     if (!P.store.set(LS_KEY(n), text)) throw new Error('sem espaço');
   });
-  const get = (n) => tx('readonly', (st) => st.get(n)).then((v) => v || P.store.get(LS_KEY(n))).catch(() => P.store.get(LS_KEY(n)));
+  const asText = (v) => (v && typeof v !== 'string' && v.stream ? P.gunzipBlob(v) : v);
+  const get = (n) => tx('readonly', (st) => st.get(n)).then((v) => asText(v || P.store.get(LS_KEY(n)))).catch(() => P.store.get(LS_KEY(n)));
   const del = (n) => { P.store.del(LS_KEY(n)); return tx('readwrite', (st) => st.delete(n)).catch(() => {}); };
 
   // ---------- Salvar ----------
@@ -87,7 +96,9 @@
   function flush() {
     if (busy || !pending) return;
     const { n, text } = pending; pending = null; busy = true;
-    put(n, text).then(() => { if (P.onSlotSaved) P.onSlotSaved(n, text, meta.s[n]); })
+    const big = text.length > 2e6 && P.canGz;
+    (big ? P.gzBlob(text).catch(() => null) : Promise.resolve(null))
+      .then((blob) => put(n, text, blob).then(() => { if (P.onSlotSaved) P.onSlotSaved(n, blob ? null : text, meta.s[n], blob); }))
       .catch(() => A.toast('Não deu para salvar neste navegador. Baixe um backup em Mais.'))
       .then(() => { busy = false; flush(); });
   }

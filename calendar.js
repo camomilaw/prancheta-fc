@@ -72,8 +72,8 @@
   // ---------- Datas ----------
   P.stepDates = function (g) {
     if (g._dates && g._dates.s === g.season && g._dates.n === g.cal.length) return g._dates.d;
-    let d = Date.UTC(g.season, 1, 1);
-    while (new Date(d).getUTCDay() !== 0) d += DAY; // primeiro domingo de fevereiro
+    let d = Date.UTC(g.season, P.isV2 && P.isV2(g) ? 0 : 1, P.isV2 && P.isV2(g) ? 8 : 1);
+    while (new Date(d).getUTCDay() !== 0) d += DAY; // primeiro domingo de fevereiro (Carreira normal: janeiro, o calendário é mais cheio)
     const out = [];
     g.cal.forEach((st, i) => {
       if (i === 0) { out.push(d); return; }
@@ -116,14 +116,16 @@
     const dates = P.stepDates(g);
     const cs = A.st.cal || (A.st.cal = {});
     const cur = Math.min(g.week, g.cal.length - 1);
-    if (cs.sel == null || cs.season !== g.season) { cs.sel = cur; cs.season = g.season; cs.month = new Date(dates[cur]).getUTCMonth(); }
-    const month = cs.month, year = g.season;
+    // mês absoluto (ano × 12 + mês): a temporada pode passar da virada do ano
+    const absM = (ms) => { const d = new Date(ms); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+    if (cs.sel == null || cs.season !== g.season || cs.month < 24) { cs.sel = cur; cs.season = g.season; cs.month = absM(dates[cur]); }
+    const year = Math.floor(cs.month / 12), month = cs.month % 12;
     const first = Date.UTC(year, month, 1);
     const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
     const lead = (new Date(first).getUTCDay() + 6) % 7; // semana começa na segunda
     const byDay = {};
     dates.forEach((ms, i) => { byDay[ms] = i; });
-    const minM = new Date(dates[0]).getUTCMonth(), maxM = new Date(dates[dates.length - 1]).getUTCMonth();
+    const minM = absM(dates[0]), maxM = absM(dates[dates.length - 1]);
     let cells = '';
     for (let k = 0; k < lead; k++) cells += '<div class="cal-cell empty"></div>';
     for (let dnum = 1; dnum <= days; dnum++) {
@@ -152,9 +154,9 @@
       cells += `<button class="cal-cell${cls}" ${i != null ? `data-a="calSel" data-i="${i}"` : 'disabled'}><span class="dn">${dnum}</span>${inner}</button>`;
     }
     return `<div class="card cal-card"><div class="head cal-h"><h2>Calendário ${g.season}</h2><button class="btn sm ghost" data-a="go" data-v="inicio">‹ Início</button></div>
-        <div class="row cal-nav"><button class="btn sm ghost cal-back" data-a="go" data-v="inicio">‹ Início</button><button class="btn sm" data-a="calMonth" data-d="-1" ${month <= minM ? 'disabled' : ''} aria-label="Mês anterior">‹</button>
+        <div class="row cal-nav"><button class="btn sm ghost cal-back" data-a="go" data-v="inicio">‹ Início</button><button class="btn sm" data-a="calMonth" data-d="-1" ${cs.month <= minM ? 'disabled' : ''} aria-label="Mês anterior">‹</button>
           <b class="cal-title">${MONTHS[month]} ${year}</b>
-          <button class="btn sm" data-a="calMonth" data-d="1" ${month >= maxM ? 'disabled' : ''} aria-label="Próximo mês">›</button></div>
+          <button class="btn sm" data-a="calMonth" data-d="1" ${cs.month >= maxM ? 'disabled' : ''} aria-label="Próximo mês">›</button></div>
         <div class="cal-grid">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((d) => `<div class="cal-wd">${d}</div>`).join('')}${cells}</div>
         <div class="row legend"><span><i class="lg-dot lg"></i> Liga</span>${P.isNormal(g) ? `<span><i class="lg-dot cup"></i> ${esc(P.ncName(P.divCountry(P.club(g, g.user).div)))}</span><span><i class="lg-dot sc"></i> Copa continental</span>` : '<span><i class="lg-dot cup"></i> Copa Ultra</span><span><i class="lg-dot po"></i> Playoffs</span>'}${g.cal.some((x) => x.t === 'rz') && P.tierOf && P.tierOf(g) ? `<span><i class="lg-dot rz"></i> ${esc(P.tierOf(g).n)}</span>` : ''}${g.cal.some((x) => x.t === 'sc') ? '<span><i class="lg-dot sc"></i> Supercopa</span>' : ''}<span>C = casa · F = fora</span></div>
       </div>
@@ -276,7 +278,7 @@
   // ---------- Ações ----------
   Object.assign(A.ACT, {
     calSel(d) { A.st.cal.sel = Number(d.i); A.render(); },
-    calMonth(d) { A.st.cal.month = P.clamp(A.st.cal.month + Number(d.d), 0, 11); A.render(); },
+    calMonth(d) { A.st.cal.month += Number(d.d); A.render(); },
     calPlan(d) {
       const g = A.g, i = Number(d.i), plan = tr(g).plan;
       const base = plan[i] || P.autoPlan(g, i);

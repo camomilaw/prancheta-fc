@@ -17,6 +17,14 @@
   const club = (g, cid) => P.club(g, cid);
   const lvSpec = (d) => { const i = P.divInfo(d); if (!i || i.guest) return null; const W = P.WORLD2.find((w) => w.c === i.c); return W ? W.lv[i.lvl - 1] : null; };
   P.lvSpec = lvSpec;
+  // zonas de acesso/rebaixamento pelo formato real (usadas por manchetes e tabela resumida)
+  const origZones = P.zoneRules;
+  P.zoneRules = function (d) {
+    if (!P._W || P._W.v !== 2) return origZones.apply(this, arguments);
+    const L = lvSpec(d); if (!L || L.closed) return { up: 0, po: null, down: 0 };
+    const above = !!P.divAbove(d), below = !!P.divBelow(d);
+    return { up: above ? (L.up || 0) : 0, po: above && L.po ? L.po.r : null, down: below ? (L.down || 0) + (L.relAnnual || 0) : 0 };
+  };
   const defOf = (c) => P.WORLD2.find((w) => w.c === c);
 
   // ---------- Mundo ----------

@@ -18,7 +18,7 @@
     let last = null;
     if (lm) { const m = lm.m, home = m.h === g.user; last = { op: P.club(g, home ? m.a : m.h).name, opStad: P.club(g, home ? m.a : m.h).stadium || '', neutral: !!m.neutral, gf: home ? m.hg : m.ag, ga: home ? m.ag : m.hg, home, ko: !!lm.ko, pen: !!m.pen, won: m.w === g.user, derby: P.rivalry ? P.rivalry(g, m.h, m.a) : 0 }; }
     return {
-      form: (r.form || []).slice(-5).join(''), tgt: g.board ? g.board.target : null, down: P.RULES ? tb.length - P.RULES.down : null, upTo: P.RULES && c.div > 1 ? P.RULES.playoff[1] : null,
+      form: (r.form || []).slice(-5).join(''), tgt: g.board ? g.board.target : null, down: (() => { const z = P.zoneRules(c.div); return z.down ? tb.length - z.down : null; })(), upTo: (() => { const z = P.zoneRules(c.div); return z.up ? (z.po ? z.po[1] : z.up) : null; })(),
       pos: r.j ? i + 1 : 0, pts: r.pts || 0, v: r.v || 0, e: r.e || 0, d: r.d || 0, sg: (r.gp || 0) - (r.gc || 0), n: tb.length,
       stad: c.stadium || '', city: c.city || '', bal: c.bal, conf: g.board ? g.board.conf : null, obj: P.expectation ? P.expectation(g, g.user) : '',
       top: top && (top.s.g + top.s.cg) ? { n: top.name, g: top.s.g + top.s.cg } : null, star: star ? { n: star.name, o: P.ovr(star), p: star.pos } : null,
