@@ -85,7 +85,7 @@
     const d = due[n] || (due[n] = {});
     d.text = text; d.blob = blob || null; d.meta = meta;
     if (document.visibilityState === 'hidden') { flushOne(n); return; } // app indo para o fundo: grava já
-    if (!d.t) d.t = setTimeout(() => flushOne(n), blob || (text && text.length > 4e6) ? 180000 : 4000);
+    if (!d.t) d.t = setTimeout(() => flushOne(n), blob || (P.isMobile() && text && text.length > 4e6) ? 180000 : 4000);
   };
   P.onSlotDeleted = (n) => { delete due[n]; fs.remove(NAME(n)); };
   const flushAll = () => Promise.all(Object.keys(due).map((n) => flushOne(Number(n))));

@@ -36,6 +36,13 @@
     setTimeout(step, 60);
     return false;
   };
+  P.predCached = (g, m) => (g._pred && g._pred.sig === sigOf(g, m) ? g._pred.r : null);
+  A.ACT.predGo = () => {
+    const g = A.g, um = g && P.userMatch(g); if (!um) return;
+    const el = document.getElementById('pred-slot');
+    if (el) el.innerHTML = '<div class="prob-lbl muted"><span>O adjunto está calculando as chances…</span></div>';
+    P.predictAsync(g, um.m, 200, (r) => { const x = document.getElementById('pred-slot'); if (x) x.innerHTML = probBar(r); });
+  };
   P.predict = function (g, m, n) {
     n = n || 300;
     const t = g.tac[g.user];
@@ -96,12 +103,13 @@
   P.scoutLine = function (g, um) {
     const m = um.m, opp = m.h === g.user ? m.a : m.h, c = P.club(g, opp);
     const st = style(g, opp), k = keyPlayers(g, opp);
-    let pr = null;
-    P.predictAsync(g, m, 200, (r) => { if (!pr) { const el = document.getElementById('pred-slot'); if (el) el.innerHTML = probBar(r); } pr = pr || r; });
+    // PC: calcula na hora, como antes. Celular: só quando você pede (cada simulação pesa)
+    const mobile = P.isMobile && P.isMobile();
+    let pr = !mobile ? P.predict(g, m, 200) : (P.predCached(g, m) || null);
     const danger = k.top ? `${k.top.name} (${k.top.s.g + k.top.s.cg} gols)` : `${k.star.name} (força ${P.ovr(k.star)})`;
     return `<div class="scout-line"><span class="label">Adjunto</span>
       <p style="margin:4px 0 8px">O ${esc(c.name)} joga no ${esc(st.f)}: ${esc(st.txt)}. Cuidado com ${esc(danger)}.</p>
-      <div id="pred-slot">${pr ? probBar(pr) : '<div class="prob-lbl muted"><span>O adjunto está calculando as chances…</span></div>'}</div>
+      <div id="pred-slot">${pr ? probBar(pr) : '<button class="btn sm" data-a="predGo">Ver chances de vitória</button>'}</div>
       <button class="btn sm" data-a="scoutOpen" style="margin-top:8px">Ver relatório do adversário</button></div>`;
   };
   function probBar(pr) {
@@ -115,12 +123,13 @@
     if (!um) return;
     const m = um.m, opp = m.h === g.user ? m.a : m.h, c = P.club(g, opp), t = g.tac[opp];
     const slots = P.slots(t), st = style(g, opp), k = keyPlayers(g, opp), notes = compare(g, opp);
-    const pr = P.predict(g, m, 300);
+    const pr = P.isMobile && P.isMobile() ? P.predCached(g, m) : P.predict(g, m, 300);
+    if (!pr) setTimeout(() => P.predictAsync(g, m, 200, (r) => { const el = document.getElementById('pred-slot2'); if (el) el.innerHTML = probBar(r); }), 0);
     const tb = P.table(g, c.div), pos = tb.findIndex((r) => r.cid === opp) + 1, row = tb[pos - 1];
     const pl = (p, extra) => (p ? `<div class="kp"><span class="pos-tag ${P.LINE[p.pos]}">${p.pos}</span><div style="flex:1;min-width:0"><b>${esc(p.name)}</b><div class="muted" style="font-size:.82rem">${extra}</div></div><span class="ovr">${P.ovr(p)}</span></div>` : '<p class="muted" style="margin:0">Sem dados ainda.</p>');
     A.openSheet(`<div class="bar-top">${P.badge(c, 34)}<h2>${esc(c.name)}</h2><button class="btn sm" data-a="closeSheet">Fechar</button></div>
       <div class="muted">${P.divName(c.div)} · ${pos}º lugar${row ? ` · ${row.pts} pts · ${row.v}-${row.e}-${row.d}` : ''} · força ${P.clubOvrs(g.db)[opp]}</div>
-      <div><div class="label" style="margin-bottom:6px">Chance da sua equipe</div>${probBar(pr)}
+      <div><div class="label" style="margin-bottom:6px">Chance da sua equipe</div><div id="pred-slot2">${pr ? probBar(pr) : '<div class="prob-lbl muted"><span>O adjunto está calculando as chances…</span></div>'}</div>
         <p class="muted" style="font-size:.82rem;margin:6px 0 0">Placar médio previsto: ${pr.gf.toFixed(1).replace('.', ',')} × ${pr.ga.toFixed(1).replace('.', ',')}.${um.ko ? ` Chance de classificação (com pênaltis): ${pr.adv}%.` : ''} Muda se você alterar a escalação ou a tática.</p></div>
       <div><div class="label" style="margin-bottom:6px">Estilo de jogo</div><p style="margin:0">${esc(st.f)}. ${esc(st.txt[0].toUpperCase() + st.txt.slice(1))}.</p>
         ${notes.length ? `<div class="row" style="margin-top:8px">${notes.map((n) => `<span class="chip ${n.good ? 'xi' : 'inj'}" style="font-size:.72rem">${esc(n.txt)}</span>`).join('')}</div>` : '<p class="muted" style="margin:6px 0 0;font-size:.85rem">Times bem equilibrados.</p>'}</div>

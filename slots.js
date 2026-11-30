@@ -44,6 +44,8 @@
     }));
   }
   // Compactação (gzip): a carreira normal tem ~16 MB de texto e cai para ~2 MB. Menos memória e gravação mais leve.
+  // Celular (app Android ou navegador de celular): é onde a memória aperta. No PC tudo segue como antes.
+  P.isMobile = () => { const c = document.documentElement.classList; return c.contains('app-android') || c.contains('is-phone') || /Android|iPhone|iPad/i.test(navigator.userAgent); };
   P.canGz = !!(window.CompressionStream && window.DecompressionStream && window.Blob && window.Response);
   P.gzBlob = (text) => new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
   P.gunzipBlob = (blob) => new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text();
@@ -96,7 +98,7 @@
   function flush() {
     if (busy || !pending) return;
     const { n, text } = pending; pending = null; busy = true;
-    const big = text.length > 2e6 && P.canGz;
+    const big = text.length > 2e6 && P.canGz && P.isMobile();
     (big ? P.gzBlob(text).catch(() => null) : Promise.resolve(null))
       .then((blob) => put(n, text, blob).then(() => { if (P.onSlotSaved) P.onSlotSaved(n, blob ? null : text, meta.s[n], blob); }))
       .catch(() => A.toast('Não deu para salvar neste navegador. Baixe um backup em Mais.'))
