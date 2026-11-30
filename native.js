@@ -69,6 +69,15 @@
   };
   P.native = fs;
   if (!fs) return;
+  // carreira guardada na pasta de saves (recuperação quando o armazenamento do app falha)
+  P.nativeGet = async (n) => {
+    try {
+      const obj = JSON.parse(await fs.read(NAME(n)));
+      if (obj && obj.game) return JSON.stringify(obj.game);
+      if (obj && obj.gz && P.unpackSave) return await P.unpackSave(obj);
+    } catch (e) { /* sem arquivo */ }
+    return null;
+  };
   document.documentElement.classList.add('is-app', 'app-' + fs.kind);
 
   // ---------- Gravar: os saves também vão para a pasta ----------

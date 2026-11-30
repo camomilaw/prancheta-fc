@@ -53,11 +53,22 @@
   P.blobFromB64 = (b64) => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u]); };
   // arquivo de carreira compactado ({ pfc, gz }) → texto JSON da carreira
   P.unpackSave = (obj) => P.gunzipBlob(P.blobFromB64(obj.gz));
-  const put = (n, text, blob) => tx('readwrite', (st) => st.put(blob || text, n)).catch(() => {
-    if (!P.store.set(LS_KEY(n), text)) throw new Error('sem espaço');
-  });
-  const asText = (v) => (v && typeof v !== 'string' && v.stream ? P.gunzipBlob(v) : v);
-  const get = (n) => tx('readonly', (st) => st.get(n)).then((v) => asText(v || P.store.get(LS_KEY(n)))).catch(() => P.store.get(LS_KEY(n)));
+  // O compactado vai como bytes (ArrayBuffer), não como Blob: no app Android o Blob guardado no
+  // IndexedDB pode ficar ilegível (o WebView guarda o arquivo à parte e às vezes o perde).
+  // Se não couber, tenta o texto puro; depois o localStorage.
+  const putRaw = (n, v) => tx('readwrite', (st) => st.put(v, n));
+  const put = (n, text, blob) => (blob ? blob.arrayBuffer().then((ab) => putRaw(n, ab)) : putRaw(n, text))
+    .catch(() => (blob ? putRaw(n, text) : Promise.reject(new Error('x'))))
+    .catch(() => { if (!P.store.set(LS_KEY(n), text)) throw new Error('sem espaço no aparelho'); });
+  const asText = (v) => {
+    if (!v || typeof v === 'string') return v;
+    if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) return P.gunzipBlob(new Blob([v]));
+    return v.stream ? P.gunzipBlob(v) : null;
+  };
+  // ordem: IndexedDB → localStorage → arquivo da pasta de saves (apps)
+  const get = (n) => tx('readonly', (st) => st.get(n)).catch(() => null)
+    .then((v) => (v ? Promise.resolve(asText(v)).catch(() => null) : null))
+    .then((t) => t || P.store.get(LS_KEY(n)) || (P.nativeGet ? P.nativeGet(n) : null));
   const del = (n) => { P.store.del(LS_KEY(n)); return tx('readwrite', (st) => st.delete(n)).catch(() => {}); };
 
   // ---------- Salvar ----------
@@ -100,8 +111,12 @@
     const { n, text } = pending; pending = null; busy = true;
     const big = text.length > 2e6 && P.canGz && P.isMobile();
     (big ? P.gzBlob(text).catch(() => null) : Promise.resolve(null))
-      .then((blob) => put(n, text, blob).then(() => { if (P.onSlotSaved) P.onSlotSaved(n, blob ? null : text, meta.s[n], blob); }))
-      .catch(() => A.toast('Não deu para salvar neste navegador. Baixe um backup em Mais.'))
+      .then((blob) => put(n, text, blob).then(() => { if (P.onSlotSaved) P.onSlotSaved(n, blob ? null : text, meta.s[n], blob); }, (e) => {
+        // mesmo sem o armazenamento do navegador, a pasta de saves (apps) recebe a carreira
+        if (P.onSlotSaved) P.onSlotSaved(n, blob ? null : text, meta.s[n], blob);
+        throw e;
+      }))
+      .catch((e) => A.toast(P.native ? `Não deu para salvar no armazenamento do app (${e && e.message ? e.message : 'erro'}). A cópia vai para a pasta de saves.` : 'Não deu para salvar neste navegador. Baixe um backup em Mais.'))
       .then(() => { busy = false; flush(); });
   }
   A.slot = null;
