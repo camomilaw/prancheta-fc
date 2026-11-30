@@ -668,7 +668,7 @@
       const K = it.kid && g.ko[it.kid]; if (!K) continue;
       const m = it.m;
       if (K.kind === 'cc') {
-        const pay = (cid, v) => P.pay(g, cid, Math.round(v * K.m / 1e4) * 1e4, 'Premiação');
+        const pay = (cid, v) => P.pay(g, cid, Math.round(v * K.m * 0.7 / 1e4) * 1e4, 'Premiação');
         if (!it.tie) { // fase de liga/grupos
           if (K.lp.rounds[0] && K.lp.rounds[0].includes(m)) { pay(m.h, 18e6); pay(m.a, 18e6); }
           if (m.hg > m.ag) pay(m.h, 2.1e6); else if (m.ag > m.hg) pay(m.a, 2.1e6); else { pay(m.h, 7e5); pay(m.a, 7e5); }
@@ -680,8 +680,8 @@
       for (const t of K.rounds[ri].ties) {
         if (!t.w || t.paid) continue;
         t.paid = true;
-        if (K.kind === 'nc') P.pay(g, t.w, Math.round(tvTop(K.c) * [0.3, 0.15, 0.08, 0.05, 0.03, 0.02, 0.015, 0.01][K.legs.length - 1 - ri] / 1e4) * 1e4 || 1e5, 'Premiação');
-        if (K.kind === 'cc') P.pay(g, t.w, Math.round([2e6, 4e6, 7e6, 12e6, 20e6][Math.max(0, 5 - (K.legs.length - ri))] * K.m / 1e4) * 1e4, 'Premiação');
+        if (K.kind === 'nc') P.pay(g, t.w, Math.round(tvTop(K.c) * 0.7 * [0.3, 0.15, 0.08, 0.05, 0.03, 0.02, 0.015, 0.01][K.legs.length - 1 - ri] / 1e4) * 1e4 || 1e5, 'Premiação');
+        if (K.kind === 'cc') P.pay(g, t.w, Math.round([2e6, 4e6, 7e6, 12e6, 20e6][Math.max(0, 5 - (K.legs.length - ri))] * K.m * 0.7 / 1e4) * 1e4, 'Premiação');
       }
       if (ri === K.legs.length - 1 && K.w && !K.told && !Array.isArray(K.w)) {
         K.told = true;

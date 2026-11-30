@@ -137,10 +137,11 @@
   // ---------- Economia: salários, valores, contratos ----------
   P.ECON = {
     tv: [40e6, 24e6, 14e6, 8e6, 5e6, 3e6, 2e6, 1.2e6],            // cota de TV por temporada, por divisão
-    ticket: (div) => 15 + (8 - (P.divTier ? P.divTier(div) : div)) * 6.5,                         // ingresso médio (R$)
-    prizeFactor: 0.6,                                              // premiação final = cota × fator × (21 - posição) / 20
+    ticket: (div) => (15 + (8 - (P.divTier ? P.divTier(div) : div)) * 6.5) * 0.5,                         // ingresso médio (R$)
+    prizeFactor: 0.32,                                              // premiação final = cota × fator × (21 - posição) / 20
     cupPrize: [0.2e6, 0.4e6, 0.8e6, 1.5e6, 3e6, 5e6, 8e6, 15e6],   // por vitória em cada fase da copa
-    wageBase: 9400, wageGrowth: 1.125                              // salário mensal de um jogador de força 55 (era 11000)
+    wageBase: 9400, wageGrowth: 1.125,                             // salário mensal de um jogador de força 55 (era 11000)
+    valBase: 9400, valGrowth: 1.125                                // valor de mercado
   };
   P.wageFor = (p) => {
     const age = p.age <= 20 ? 0.7 : p.age >= 33 ? 0.85 : 1;
@@ -148,7 +149,7 @@
   };
   P.value = function (p) {
     const ageM = p.age <= 21 ? 1.5 : p.age <= 25 ? 1.25 : p.age <= 29 ? 1 : p.age <= 32 ? 0.6 : 0.3;
-    const w = P.ECON.wageBase * Math.pow(P.ECON.wageGrowth, P.ovr(p) - 55);
+    const w = P.ECON.valBase * Math.pow(P.ECON.valGrowth, P.ovr(p) - 55);
     return Math.max(10000, Math.round(w * 36 * ageM / 10000) * 10000);
   };
   P.capFromRep = (rep) => Math.round((4000 + rep * rep * 8) / 500) * 500;
@@ -193,6 +194,7 @@
       if (!p.ctr) p.ctr = g.season + (Math.random() < 0.15 ? 0 : 1 + Math.floor(Math.random() * 3));
     }
     if (!g.fin) g.fin = { s: g.season, cat: {}, prev: null, log: [] };
+    if (!g.im && g.tac && P.calibrateIncome) P.calibrateIncome(g);
     if (P.ensureYouth) P.ensureYouth(g);
     if (P.ensureSuper) P.ensureSuper(g);
     if (P.ensureCompStats) P.ensureCompStats(g);
@@ -203,6 +205,40 @@
     const c = P.club(g, cid); if (!c) return;
     c.bal = Math.round(c.bal + v);
     if (cid === g.user) g.fin.cat[cat] = Math.round((g.fin.cat[cat] || 0) + v);
+  };
+  // Cota de TV pelo tamanho do clube (como nas ligas de verdade): o maior da divisão leva ~1,6× a média, o menor ~0,6×
+  P.tvShare = function (g, c) {
+    const k = g.season + ':' + c.div;
+    let m = g._tvs; if (!m || m.k !== g.season) { m = { k: g.season }; Object.defineProperty(g, '_tvs', { value: m, writable: true, configurable: true, enumerable: false }); }
+    if (!m[c.div]) { const cs = P.divClubs(g.db, c.div); const avg = cs.reduce((s, x) => s + x.rep, 0) / Math.max(1, cs.length); m[c.div] = { avg, norm: cs.reduce((s, x) => s + Math.pow(1.06, x.rep - avg), 0) / Math.max(1, cs.length) }; }
+    void k;
+    const x = m[c.div];
+    return P.clamp(Math.pow(1.06, c.rep - x.avg) / x.norm, 0.45, 2);
+  };
+  // Receita de cada divisão calibrada pela folha salarial dos clubes dela: o clube médio fecha o ano
+  // com uma sobra pequena (~5% da receita). Sem isso as divisões de cima ficavam ricas demais e as de baixo pobres.
+  P.INC_TARGET = 0.05;
+  P.incM = (g, d) => (g && g.im && g.im[d]) || 1;
+  P.calibrateIncome = function (g) {
+    const im = {};
+    for (let d = 1; d <= P.DIVS; d++) {
+      const cs = P.divClubs(g.db, d).filter((c) => !c.guest); if (!cs.length) continue;
+      const tv = P.ECON.tv[d - 1], n = cs.length;
+          // jogos em casa reais do formato (conferências, zonas e fases mudam isso); blocos ainda sem sorteio contam +25%
+          const ms = (g.lg && g.lg[d] || []).reduce((s2, r) => s2 + (r ? r.length : 0), 0);
+          const unf = g.dv && g.dv[d] && g.dv[d].bl && Object.values(g.dv[d].bl).some((b) => b.filled === false);
+          const home = ms ? ms / n * (unf ? 1.25 : 1) : n - 1;
+          const v2 = P.isV2 && P.isV2(g);
+      let inc = 0, cost = 0;
+      for (const c of cs) {
+        const gate = (c.cap || P.capFromRep(c.rep)) * 0.72 * P.ECON.ticket(d) * home;
+        inc += tv * P.tvShare(g, c) + (P.commercialOf ? P.commercialOf(c) : 0.3 * tv) + gate + tv * (v2 ? 0.2 : d === 1 ? 0.25 : 0.42); // prêmios de liga e copas (medidos na bateria)
+        cost += P.squad(g, c.id).reduce((s, p) => s + (p.wage || P.wageFor(p)), 0) * 12 + (P.opsCost ? P.opsCost(c) : 0.25 * tv);
+      }
+      im[d] = Math.round(P.clamp(cost / (inc * (1 - P.INC_TARGET)), 0.4, 1.8) * 1000) / 1000;
+    }
+    g.im = im;
+    return im;
   };
   P.payroll = (g, cid) => P.squad(g, cid).reduce((s, p) => s + p.wage, 0);
   // Renovação: o jogador pede aumento; com moral baixa ele recusa
@@ -1011,10 +1047,10 @@
     }
     for (const it of ctx.quiet || []) { // jogos silenciosos: bilheteria estimada
       const hc = P.club(g, it.m.h);
-      P.pay(g, it.m.h, Math.round(hc.cap * 0.62 * P.ECON.ticket(hc.div)), 'Bilheteria');
+      P.pay(g, it.m.h, Math.round(hc.cap * 0.62 * P.ECON.ticket(hc.div) * P.incM(g, hc.div)), 'Bilheteria');
     }
     if (P.normalWeekPrizes) P.normalWeekPrizes(g, step, results.map((x) => x.it).concat(ctx.quiet || []));
-    if (step.t === 'lg') for (const c of g.db.clubs) P.pay(g, c.id, P.ECON.tv[c.div - 1] / g.lg[c.div].length, 'Cotas de TV');
+    if (step.t === 'lg') for (const c of g.db.clubs) P.pay(g, c.id, P.ECON.tv[c.div - 1] * P.tvShare(g, c) * P.incM(g, c.div) / g.lg[c.div].length, 'Cotas de TV');
     const wages = {};
     for (const p of Object.values(g.db.players)) if (p.clubId) wages[p.clubId] = (wages[p.clubId] || 0) + p.wage;
     for (const [cid, w] of Object.entries(wages)) P.pay(g, cid, -w * 12 / g.cal.length, 'Salários');
@@ -1151,6 +1187,7 @@
     for (const c of db.clubs) g.tac[c.id].xi = P.autoXI(g, c.id, g.tac[c.id].f);
     P.buildSeason(g);
     P.ensureEconomy(g);
+    P.calibrateIncome(g);
     const club = P.club(g, userCid);
     P.news(g, `${g.manager} é ${P.cw ? P.cw(g).o + ' ' + P.cw(g).novo + ' ' + P.cw(g).tec : 'o novo técnico'} do ${club.name}, na ${P.divName(club.div)}. A diretoria quer: ${P.expectation(g, userCid).toLowerCase()}.`, 'good');
     return g;
@@ -1176,7 +1213,7 @@
     // premiação pela posição final
     for (let d = 1; d <= P.DIVS; d++) {
       const n = P.divSize ? P.divSize(d) : 20;
-      P.table(g, d).forEach((row, i) => P.pay(g, row.cid, P.ECON.tv[d - 1] * P.ECON.prizeFactor * (n - i) / n, 'Premiação'));
+      P.table(g, d).forEach((row, i) => P.pay(g, row.cid, P.ECON.tv[d - 1] * P.ECON.prizeFactor * P.incM(g, d) * (n - i) / n, 'Premiação'));
     }
     const me = P.club(g, g.user);
     const tbMine = P.table(g, me.div).map((x) => x.cid);

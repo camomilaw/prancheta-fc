@@ -1045,7 +1045,7 @@
     };
     const exp = squad.filter((p) => p.ctr <= g.season).sort((a, b) => P.ovr(b) - P.ovr(a));
     const topWages = squad.slice().sort((a, b) => b.wage - a.wage).slice(0, 6);
-    const tvSeason = P.ECON.tv[me.div - 1];
+    const tvSeason = P.ECON.tv[me.div - 1] * P.tvShare(g, me) * P.incM(g, me.div);
     const tab = A.st.finTab || 'res';
     const on = (k) => (tab === k ? 'on son' : '');
     const nExp = exp.length;

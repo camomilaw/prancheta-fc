@@ -125,9 +125,9 @@
   // ---------- Orçamento: quanto da receita a folha consome ----------
   P.budget = function (g, extraWage) {
     const c = P.club(g, g.user), n = P.divClubs(g.db, c.div).length - 1; // jogos em casa na liga
-    const tv = P.ECON.tv[c.div - 1];
+    const tv = P.ECON.tv[c.div - 1] * P.tvShare(g, c);
     const gate = c.cap * 0.65 * P.ECON.ticket(c.div) * n;
-    let income = tv + (P.commercialOf ? P.commercialOf(c) : 0.4 * tv) + gate + tv * P.ECON.prizeFactor * 0.5;
+    let income = (tv + (P.commercialOf ? P.commercialOf(c) : 0.4 * tv) + gate + P.ECON.tv[c.div - 1] * P.ECON.prizeFactor * 0.5) * P.incM(g, c.div);
     const wages = (P.squad(g, g.user).reduce((s, p) => s + (p.wage || 0), 0) + (extraWage || 0)) * 12;
     const ops = P.opsCost ? P.opsCost(c) : 0;
     income -= ops; // a operação do clube sai antes de pagar a folha
