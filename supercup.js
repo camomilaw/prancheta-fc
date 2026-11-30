@@ -19,7 +19,7 @@
   const S = (g) => (g.scup = g.scup || { recs: {}, eds: [], cur: null });
 
   // Esta temporada termina com Supercopa?
-  P.scSeason = (g) => (g.season - P.SC_FIRST) % P.SC_EVERY === P.SC_EVERY - 1;
+  P.scSeason = (g) => !P.isNormal(g) && (g.season - P.SC_FIRST) % P.SC_EVERY === P.SC_EVERY - 1; // só na Ultraliga
   P.scNextSeason = (g) => g.season + ((P.SC_EVERY - 1 - (g.season - P.SC_FIRST) % P.SC_EVERY) + P.SC_EVERY) % P.SC_EVERY;
   P.scCycle = (scSeason) => Array.from({ length: P.SC_EVERY }, (_, i) => scSeason - P.SC_EVERY + 1 + i);
 
@@ -140,6 +140,7 @@
 
   // Fim de temporada: registra o ano e arquiva a edição (chamado depois do histórico)
   P.scSeasonEnd = function (g) {
+    if (P.isNormal(g)) return;
     record(g);
     const s = S(g), cur = s.cur;
     if (!cur || cur.season !== g.season) return;
@@ -164,6 +165,15 @@
 
   // Saves antigos: temporada de Supercopa já montada sem as datas dela
   P.ensureSuper = function (g) {
+    if (P.isNormal(g)) { // Carreira normal: sem Supercopa (saves que ganharam essas datas por engano) e com Mundial
+      if (g.cal && g.cal.some((x, i) => x.t === 'sc' && i >= g.week)) g.cal = g.cal.filter((x, i) => x.t !== 'sc' || i < g.week);
+      if (P.isV2 && P.isV2(g) && !g.over && g.ko && !g.ko.mun && P.mundialKo && g.cal) {
+        const add = {};
+        P.mundialKo(g, (key, f, ev) => { (add[key] = add[key] || []).push(ev); });
+        Object.keys(add).sort().forEach((key) => g.cal.push({ t: 'ko', key, ev: add[key] }));
+      }
+      return;
+    }
     S(g);
     if (g.over || !g.cal || !P.scSeason(g) || g.cal.some((x) => x.t === 'sc')) return;
     P.SC_NAMES.forEach((_, r) => g.cal.push({ t: 'sc', r }));

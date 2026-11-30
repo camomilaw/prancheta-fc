@@ -281,6 +281,12 @@
   function seedsOf(g, K) {
     const d = K.d;
     if (K.seeds) return K.seeds;
+    if (K.mundial) { // campeões continentais (sem campeão definido, a vaga fica de fora)
+      const S2 = [];
+      for (const id of P.CONT.mun.from) { const w = g.ko[id] && g.ko[id].w; if (w && !Array.isArray(w) && club(g, w) && !S2.includes(w)) S2.push(w); }
+      if (S2.length < 2) return null;
+      K.seeds = S2; return S2;
+    }
     let S = null;
     const dv = d && g.dv[d], L = d && lvSpec(d);
     if (K.kind === 'po' && K.spec && !K.nacR && !K.serieD && !K.playout) {
@@ -559,10 +565,17 @@
     return out;
   };
 
+  // Mundial de Clubes: campeões continentais, semifinal e final em campo neutro, depois de todas as decisões
+  P.mundialKo = function (g, put) {
+    const C = P.CONT.mun;
+    g.ko.mun = { id: 'mun', kind: 'cc', n: C.n, z: 'world', rounds: [], w: null, adv: 'pens', m: C.m, legs: [1, 1], mundial: true, neutralAll: true };
+    put('W0', 1.2, ['mun', 0, 0]); put('W1', 1.21, ['mun', 1, 0]);
+  };
   P.continental2 = function (g, put) {
     const Q = qualify(g); g.ccq2 = null;
     const r = Math.random;
     for (const [id, C] of Object.entries(P.CONT)) {
+      if (C.mundial) { P.mundialKo(g, put); continue; }
       const ids = (Q[id] || []).filter((cid) => club(g, cid));
       if (ids.length < 8) continue;
       const K = g.ko[id] = { id, kind: 'cc', n: C.n, z: C.conf, rounds: [], w: null, adv: 'pens', m: C.m };
@@ -688,7 +701,7 @@
         const wc = club(g, K.w), me = g.user;
         const show = K.kind === 'cc' || (K.c && P.followed(g, P.topDivOf(K.c)));
         if (show && wc) P.news(g, K.kind === 'lig' || K.kind === 'nc' || K.kind === 'cc' ? `${wc.name} é campeão: ${K.n}!` : `${wc.name} vence: ${K.n}.`, K.w === me ? 'good' : '');
-        if (K.kind === 'cc' && P.flash && wc) P.flash(g, { pri: K.w === me ? 5 : 2, ttl: 2, kicker: K.n, head: `${wc.name} é campeão`, dek: `${P.countryName(wc.country)} levanta a taça continental.` });
+        if (K.kind === 'cc' && P.flash && wc) P.flash(g, { pri: K.w === me ? 5 : 2, ttl: 2, kicker: K.n, head: `${wc.name} é campeão`, dek: K.mundial ? `${P.countryName(wc.country)} tem o campeão do mundo.` : `${P.countryName(wc.country)} levanta a taça continental.` });
         if (K.kind === 'nc' && K.c === P.divCountry(P.club(g, me).div)) g.cup.winner = K.w;
       }
     }
@@ -815,7 +828,7 @@
     const s = g.summary || {};
     (s.titles || []).filter((t) => t.half).forEach((t) => add(t.cid, t.n, byTier([30, 14, 11, 9, 7, 6, 5, 4], t.d) * 0.6)); // títulos de liga já entram pela lista de campeões
     Object.entries(s.nc || {}).forEach(([c, w]) => add(w, P.ncName2(c), byTier([22, 12, 9, 7, 6, 5, 4, 3], P.topDivOf(c))));
-    Object.entries(s.cont || {}).forEach(([id, w]) => add(w, P.CONT[id].n, { ucl: 45, uel: 26, uecl: 16, lib: 32, sud: 16, ccc: 16, acle: 20, acl2: 8 }[id] || 10));
+    Object.entries(s.cont || {}).forEach(([id, w]) => add(w, P.CONT[id].n, { mun: 40, ucl: 45, uel: 26, uecl: 16, lib: 32, sud: 16, ccc: 16, acle: 20, acl2: 8 }[id] || 10));
   };
 })(window.PFC);
 
@@ -907,7 +920,7 @@
     if (!v2(g)) return origCc.apply(this, arguments);
     const st = A.st, ids = Object.keys(P.CONT).filter((id) => g.ko[id]);
     if (!ids.length) return '<p class="empty">Sem copas continentais nesta temporada.</p>';
-    const mine = ids.find((id) => (g.ko[id].lp ? g.ko[id].lp.ids : g.ko[id].fixedSeeds || []).includes(g.user));
+    const mine = ids.find((id) => (g.ko[id].lp ? g.ko[id].lp.ids : g.ko[id].fixedSeeds || g.ko[id].seeds || []).includes(g.user));
     const myZ = (P.divInfo(club(g, g.user).div) || {}).z;
     if (!st.ccK || !g.ko[st.ccK]) st.ccK = mine || ids.find((id) => P.CONT[id].conf === myZ) || ids[0];
     const K = g.ko[st.ccK], C = P.CONT[K.id];
@@ -915,7 +928,8 @@
     const info = { swiss: `36 clubes numa fase de liga: cada um faz ${C.md} jogos contra adversários diferentes. Os 8 primeiros vão às oitavas; do 9º ao 24º jogam o mata-mata de ida e volta por uma vaga. Mata-mata em ida e volta e final em jogo único.`,
       swiss2: '24 clubes, 12 no Leste e 12 no Oeste, em fase de liga com 8 jogos. Os 8 melhores de cada lado vão às oitavas (ida e volta); depois jogo único até a final entre Leste e Oeste.',
       groups: `32 clubes em 8 grupos de 4, ida e volta. Os 2 primeiros de cada grupo vão às oitavas.${K.id === 'sud' ? ' Os segundos colocados ainda enfrentam os terceiros da Libertadores numa repescagem.' : ''} Mata-mata em ida e volta e final em jogo único.`,
-      ko27: '27 clubes em mata-mata de ida e volta; os 5 mais fortes começam nas oitavas. Final em jogo único.' }[C.fmt];
+      ko27: '27 clubes em mata-mata de ida e volta; os 5 mais fortes começam nas oitavas. Final em jogo único.',
+      mun: 'No fim da temporada, os campeões da Liga dos Campeões, da Libertadores, da Liga dos Campeões da Ásia e da Copa dos Campeões da Concacaf disputam semifinal e final em campo neutro. Empate vai para os pênaltis.' }[C.fmt];
     const parts = [];
     if (K.lp && K.lp.groups) parts.push(`<h3 class="cup-h">Fase de grupos</h3><div class="cc-grid">${K.lp.groups.map((gr, gi) => tbl(g, P.lpTable(g, K, gr), `Grupo ${'ABCDEFGH'[gi]}`, 2)).join('')}</div>`);
     else if (K.lp && K.lp.regions) parts.push(`<h3 class="cup-h">Fase de liga</h3><div class="cc-grid">${K.lp.regions.map((ids2, ri) => tbl(g, P.lpTable(g, K, ids2), ri ? 'Oeste' : 'Leste', 8)).join('')}</div>`);

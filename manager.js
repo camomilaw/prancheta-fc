@@ -18,13 +18,22 @@
   const clubOf = (g, cid) => cid && P.club(g, cid);
   // Critérios do Hall da Fama (números sob o seu comando)
   P.HOF = { j: 150, g: 60, as: 50 };
-  const TITLE_N = { lg: 'Ultraliga', div: 'Título de divisão', cup: 'Copa Ultra', sc: 'Supercopa Ultra', rz: 'Copa Meir Afrayat', tv: 'Taça Júnior Maestro', as: 'Taça Orton Barrera', up: 'Acesso' };
+  const TITLE_N = { cc: 'Copa continental', lg: 'Ultraliga', div: 'Título de divisão', cup: 'Copa Ultra', sc: 'Supercopa Ultra', rz: 'Copa Meir Afrayat', tv: 'Taça Júnior Maestro', as: 'Taça Orton Barrera', up: 'Acesso' };
 
   const cur = (g) => g.mgr.stints[g.mgr.stints.length - 1];
+  // Carreira normal v2: títulos continentais da temporada encerrada que versões antigas não registravam
+  function fixCont(g) {
+    if (!g.mgr || !g.over || !g.summary || !g.summary.cont || !P.CONT || !P.isNormal(g)) return;
+    for (const [id, w] of Object.entries(g.summary.cont)) {
+      if (w !== g.user || !P.CONT[id]) continue;
+      const n = P.CONT[id].n;
+      if (!g.mgr.titles.some((t) => t.s === g.season && t.n === n)) g.mgr.titles.push({ s: g.season, t: 'cc', cid: g.user, n, cc: id });
+    }
+  }
 
   // Cria o registro (também em saves antigos, a partir do que já existia)
   P.ensureMgr = function (g) {
-    if (g.mgr) return;
+    if (g.mgr) { fixCont(g); return; }
     const old = g.career && g.career.mgr;
     const rec = blankRec(), pl = {};
     if (old) for (const k of Object.keys(rec)) rec[k] += old[k] || 0;
@@ -94,7 +103,8 @@
     if (h.pos === 1) add(P.isTopDiv(h.div) ? 'lg' : 'div', normal ? { div: h.div, n: P.leagueTitle(h.div) } : { div: h.div });
     else if (/acesso/i.test(h.result)) add('up', { div: h.div });
     if (h.cupMine) add('cup', normal ? { n: P.ncName(myC) } : null);
-    if (normal) for (const [z, x] of Object.entries(g.cc || {})) if (x.w === g.user) add('sc', { n: P.CC[z].n });
+    if (normal) for (const [z, x] of Object.entries(g.cc || {})) if (x.w === g.user) add('cc', { n: P.CC[z].n });
+    if (normal && g.ko && P.CONT) for (const id of Object.keys(P.CONT)) if (g.ko[id] && g.ko[id].w === g.user) add('cc', { n: P.CONT[id].n, cc: id });
     if (h.tzMine) add(h.tzMine);
     if (h.scMine) add('sc');
   };
@@ -113,14 +123,29 @@
   // ---------- Tela ----------
   const titleName = (t) => (t.n ? t.n : t.t === 'div' ? `${P.divName(t.div)}` : t.t === 'up' ? `Acesso da ${P.divName(t.div)}` : TITLE_N[t.t]);
 
+  const ORDER = ['sc', 'cc', 'lg', 'cup', 'as', 'tv', 'rz', 'div', 'up'];
+  const CC_RANK = { mun: 0, ucl: 1, lib: 2, acle: 3, ccc: 4, uel: 5, sud: 6, uecl: 7, acl2: 8 };
+  // grupos de títulos: um por competição (nome), na ordem de importância
+  function groupsOf(M) {
+    const gs = new Map();
+    for (const t of M.titles) {
+      const key = t.t === 'div' || t.t === 'up' ? t.t : t.t + '|' + (t.n || TITLE_N[t.t]);
+      const label = t.t === 'div' ? 'Títulos de divisão' : t.t === 'up' ? 'Acessos' : (t.n || TITLE_N[t.t]);
+      if (!gs.has(key)) gs.set(key, { k: t.t, label, list: [], r: t.cc != null && CC_RANK[t.cc] != null ? CC_RANK[t.cc] : 9 });
+      gs.get(key).list.push(t);
+    }
+    return [...gs.values()].sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k) || a.r - b.r || b.list.length - a.list.length);
+  }
+
   function resumo(g, M, tot) {
     const counts = {};
     for (const t of M.titles) counts[t.t] = (counts[t.t] || 0) + 1;
+    const trophies = groupsOf(M).filter((x) => x.k !== 'up');
     const big = M.best && clubOf(g, M.best.opp);
     const clubs = new Set(M.stints.map((s) => s.cid)).size;
     const seasons = (g.hist || []).length;
     const bestH = (g.hist || []).slice().sort((a, b) => a.div - b.div || a.pos - b.pos)[0];
-    const cups = ['lg', 'cup', 'sc', 'as', 'tv', 'rz', 'div'].filter((k) => counts[k]);
+    const cups = ['lg', 'cup', 'sc', 'cc', 'as', 'tv', 'rz', 'div'].filter((k) => counts[k]);
     return `<div class="kv" style="margin-bottom:14px">
         <div><span class="label">Temporadas</span><b>${seasons}${g.over ? '' : ` + atual`}</b></div>
         <div><span class="label">Clubes</span><b>${clubs}</b></div>
@@ -131,7 +156,7 @@
         <div><span class="label">Títulos</span><b>${cups.reduce((s, k) => s + counts[k], 0)}</b></div>
         <div><span class="label">Acessos</span><b>${(counts.up || 0) + (counts.div || 0)}</b></div>
       </div>
-      ${cups.length ? `<div class="mg-trophies">${cups.map((k) => `<div class="mg-trophy t-${k}"><span class="ic">🏆</span><b>${counts[k]}×</b><small>${esc(TITLE_N[k])}</small></div>`).join('')}</div>` : ''}
+      ${trophies.length ? `<div class="mg-trophies">${trophies.map((x) => `<div class="mg-trophy t-${x.k === 'cc' ? 'sc' : x.k}"><span class="ic">🏆</span><b>${x.list.length}×</b><small>${esc(x.label)}</small></div>`).join('')}</div>` : ''}
       <div class="mg-facts">
         ${big ? `<p><span class="label">Maior vitória</span>${M.best.gf} × ${M.best.ga} contra o ${esc(big.name)} <span class="muted">(${esc(clubOf(g, M.best.cid) ? clubOf(g, M.best.cid).short : '')}, ${M.best.s})</span></p>` : ''}
         ${bestH ? `<p><span class="label">Melhor campanha na liga</span>${ord(bestH.pos)} na ${P.divName(bestH.div)} em ${bestH.season}${clubOf(g, bestH.cid) ? ` com o ${esc(clubOf(g, bestH.cid).name)}` : ''}</p>` : ''}
@@ -158,10 +183,9 @@
 
   function titulos(g, M) {
     if (!M.titles.length) return '<p class="empty">Nenhum título ou acesso ainda. A primeira taça está esperando.</p>';
-    const order = ['sc', 'lg', 'cup', 'as', 'tv', 'rz', 'div', 'up'];
-    return order.filter((k) => M.titles.some((t) => t.t === k)).map((k) => {
-      const list = M.titles.filter((t) => t.t === k).sort((a, b) => b.s - a.s);
-      return `<div class="label" style="margin:12px 0 6px">${esc(TITLE_N[k] === 'Título de divisão' ? 'Títulos de divisão' : TITLE_N[k] === 'Acesso' ? 'Acessos' : TITLE_N[k])} (${list.length})</div>
+    return groupsOf(M).map((G) => {
+      const k = G.k, list = G.list.slice().sort((a, b) => b.s - a.s);
+      return `<div class="label" style="margin:12px 0 6px">${esc(G.label)} (${list.length})</div>
         <div class="mg-tlist">${list.map((t) => { const c = clubOf(g, t.cid); return `<div class="mg-t t-${k}"><b>${t.s}</b>${c ? P.badge(c, 22) : ''}<span>${c ? esc(c.name) : '<span class="muted">clube não registrado</span>'}${k === 'div' || k === 'up' ? ` <span class="muted">· ${esc(titleName(t))}</span>` : ''}</span></div>`; }).join('')}</div>`;
     }).join('');
   }

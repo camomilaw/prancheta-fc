@@ -113,6 +113,9 @@
   // 'sh' = melhor campanha (MLS). Vaga repetida passa para o próximo da liga.
   // guests: clubes convidados de países fora do jogo { país: quantos }
   P.CONT = {
+    // Mundial de Clubes: no fim da temporada, os campeões continentais (formato da Copa Intercontinental).
+    // Semifinais em campo neutro e final; a ordem de 'from' define o chaveamento (1º × 4º, 2º × 3º).
+    mun: { n: 'Mundial de Clubes', short: 'Mundial', conf: 'world', fmt: 'mun', m: 1.3, slots: {}, mundial: true, from: ['ucl', 'lib', 'acle', 'ccc'] },
     ucl: { n: 'Liga dos Campeões', short: 'Liga dos Campeões', conf: 'eu', fmt: 'swiss', md: 8, n0: 36, m: 1,
       slots: { ENG: [1, 2, 3, 4], ITA: [1, 2, 3, 4], ESP: [1, 2, 3, 4], GER: [1, 2, 3, 4], FRA: [1, 2, 3], NED: [1, 2], POR: [1, 2], BEL: [1], TUR: [1] },
       guests: { SCO: 1, AUT: 1, SUI: 1, CZE: 1, DEN: 1, GRE: 1, CRO: 1, SRB: 1, UKR: 1, NOR: 1, POL: 1 } },
