@@ -25,7 +25,7 @@
     { c: 'CHI', rep: 70, sizes: [16, 16], z: 'am' }
   ];
   const SPREAD = 12, DROP = 9;
-  const PREP = { ENG: 'da', ESP: 'da', ITA: 'da', GER: 'da', FRA: 'da', POR: 'de', NED: 'da', TUR: 'da', BEL: 'da', BRA: 'do', ARG: 'da', MEX: 'do', USA: 'dos', URU: 'do', CHI: 'do' };
+  const PREP = { ENG: 'da', ESP: 'da', ITA: 'da', GER: 'da', FRA: 'da', POR: 'de', NED: 'da', TUR: 'da', BEL: 'da', BRA: 'do', ARG: 'da', MEX: 'do', USA: 'dos', URU: 'do', CHI: 'do', JPN: 'do', KOR: 'da', CHN: 'da', SCO: 'da', AUT: 'da', SUI: 'da', COL: 'da', PAR: 'do', ECU: 'do', PER: 'do', BOL: 'da', CAN: 'do', KSA: 'da', QAT: 'do', AUS: 'da' };
   P.countryPrep = (c) => `${PREP[c] || 'de'} ${P.countryName(c)}`;
   const r2 = (v) => Math.round(v * 100) / 100;
 

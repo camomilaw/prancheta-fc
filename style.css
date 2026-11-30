@@ -2314,3 +2314,11 @@ img.badge-img { object-fit: contain; max-width: 100%; }
 
 /* Telas de capa e nova carreira: espaço da barra de status do celular (o app desenha por baixo dela) */
 .setup.jr, .setup.jr.nc { padding-top: calc(18px + env(safe-area-inset-top, 0px)); }
+/* Pedir demissão */
+.jb-tbl tr.click { cursor: pointer; }
+.jb-tbl tr.click:hover td { background: var(--surface-2); }
+.jb-kv { margin-top: 10px; }
+.jb-ps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; }
+.jb-p { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.jb-p b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ovr.big { font-size: 1.4rem; }
