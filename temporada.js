@@ -131,6 +131,12 @@
     if (dv.t === 'split' && dv.split) return dv.split.A.concat(dv.split.B).length === P.divClubs(g.db, d).length
       ? ranks(P.tbl(g, d, dv.split.A)).concat(ranks(P.tbl(g, d, dv.split.B))) : ranks(P.tbl(g, d));
     if (dv.t === 'grp2' && dv.promo) { const top = ranks(blockTbl(g, d, 'p2', dv.promo)); return top.concat(ranks(P.tbl(g, d)).filter((x) => !top.includes(x))); }
+    if (dv.t === 'serieC' && dv.groups) { // líderes, depois vices, depois o resto, alternando os grupos
+      const tabs = dv.groups.map((ids) => ranks(P.tbl(g, d, ids)));
+      const out = [], n = Math.max(...tabs.map((t) => t.length));
+      for (let i = 0; i < n; i++) tabs.forEach((t) => { if (t[i]) out.push(t[i]); });
+      return out;
+    }
     if (dv.t === 'serieC' && dv.quad) {
       const q = dv.quad.map((ids) => ranks(blockTbl(g, d, 'p2', ids)));
       const firsts = ranks(P.tbl(g, d, [q[0][0], q[1][0]])), seconds = [q[0][1], q[1][1]];
@@ -196,6 +202,9 @@
       } else if (t === 'split') {
         place('p1', double(ids, r).concat(single(ids, r)), 0, 0.86);
         place('p2', null, 0.87, 1, Math.ceil(ids.length / 2) - 1);
+      } else if (t === 'serieC' && L.groups) { // 2028+: 2 grupos de 14, ida e volta
+        dv.groups = snake(ids, L.groups, ovrs);
+        place('p1', merge(dv.groups.map((gr) => double(gr, r))), 0, 1);
       } else if (t === 'serieC') {
         place('p1', single(ids, r), 0, 0.68);
         place('p2', null, 0.72, 1, 6);
@@ -241,6 +250,7 @@
         sched(ko('nr' + d, { kind: 'po', n: `Reducido · ${P.divName(d)}`, legs: [1, 2, 2, 1], adv: 'pens', nacR: true }), 'E', 1.001, 0.001);
       }
       if (t === 'serieC') sched(ko('sc' + d, { kind: 'lig', n: `Final da ${P.divName(d)}`, legs: [2], adv: 'pens', serieC: true }), 'E', 1.001, 0.001);
+      if (t === 'serieD' && (L.up || 4) > 4) sched(ko('sp' + d, { kind: 'po', n: `Playoff de acesso · ${P.divName(d)}`, legs: [2], adv: 'pens', win: (L.up || 4) - 4, serieDpo: true }), 'E', 1.001, 0.001);
       if (t === 'serieD') sched(ko('sd' + d, { kind: 'po', n: `Mata-mata da ${P.divName(d)}`, legs: [2, 2, 2, 2, 2, 2], adv: 'pens', serieD: true }), 'D', 0.44, 0.03);
       if (L.playout) sched(ko('pl' + d, { kind: 'po', n: `Playout · ${P.divName(d)}`, legs: [L.playout.legs], adv: 'pens', playout: true, spec: L.playout }), 'E', 1.001, 0.001);
       (L.rel || []).forEach((x, i) => { const K = ko('rl' + d + '_' + i, { kind: 'rel', n: `Repescagem · ${P.divName(d)} × ${P.divName(P.divBelow(d))}`, legs: [2], adv: 'pens', rel: x }); put('R' + 0, 1.1, [K.id, 0, 0]); put('R' + 1, 1.101, [K.id, 0, 1]); });
@@ -320,7 +330,12 @@
       S = [];
       for (let p = 1; p <= 7; p++) tabs.forEach((t) => { if (t[p]) S.push(t[p]); }); // 2º a 8º de cada zona
     }
-    if (K.serieC) S = dv.quad ? P.rank2(g, d).slice(0, 2) : [];
+    if (K.serieC) S = dv.groups ? dv.groups.map((ids) => P.tbl(g, d, ids)[0].cid) : dv.quad ? P.rank2(g, d).slice(0, 2) : [];
+    if (K.serieDpo) { // perdedores das quartas da Série D disputam as vagas restantes
+      const rq = g.ko['sd' + d] && g.ko['sd' + d].rounds[3];
+      const L4 = rq && rq.ties.every((t) => t.w) ? rq.ties.map((t) => (t.w === t.a1 ? t.a2 : t.a1)) : [];
+      S = L4.length === 4 ? [L4[0], L4[3], L4[1], L4[2]] : [];
+    }
     if (K.serieD) {
       const pool = [];
       dv.groups.forEach((ids) => P.tbl(g, d, ids).slice(0, 4).forEach((row, i) => pool.push({ cid: row.cid, pos: i, pts: row.pts })));
@@ -655,7 +670,7 @@
         dv.split = { A: t.slice(0, h), B: t.slice(h) };
         fill(g, d, 'p2', mergeN([single(dv.split.A), single(dv.split.B)]));
       }
-      if (dv.t === 'serieC' && !dv.quad && blockDone(g, d, 'p1')) {
+      if (dv.t === 'serieC' && !dv.groups && !dv.quad && blockDone(g, d, 'p1')) {
         const t = blockTbl(g, d, 'p1').map((x) => x.cid);
         dv.quad = [[t[0], t[3], t[4], t[7]], [t[1], t[2], t[5], t[6]]];
         fill(g, d, 'p2', mergeN(dv.quad.map((q) => P.makeFixtures(q, Math.random))));
@@ -757,7 +772,10 @@
         if (above) {
           if (dv.t === 'grp') dv.groups.forEach((ids) => P.noRes(g, P.tbl(g, d, ids)).slice(0, L.up || 0).forEach((x) => up[i].add(x.cid)));
           else if (dv.t === 'serieC') P.noRes(g, rk).slice(0, 4).forEach((c) => up[i].add(c));
-          else if (dv.t === 'serieD') { const K = g.ko['sd' + d]; const rq = K && K.rounds[3]; if (rq) rq.ties.forEach((t) => t.w && up[i].add(t.w)); }
+          else if (dv.t === 'serieD') {
+            const K = g.ko['sd' + d]; const rq = K && K.rounds[3]; if (rq) rq.ties.forEach((t) => t.w && up[i].add(t.w));
+            const sp = g.ko['sp' + d]; if (sp && sp.w) [].concat(sp.w).forEach((w) => up[i].add(w));
+          }
           else if (dv.t === 'conf') { const w = koW(g, 'pf' + d); if (w) up[i].add(w); }
           else if (dv.t === 'nac') { [koW(g, 'nf' + d), koW(g, 'nr' + d)].forEach((w) => w && up[i].add(w)); }
           else P.noRes(g, rk).slice(0, L.up || 0).forEach((c) => up[i].add(c));
@@ -777,6 +795,7 @@
             pr.slice(0, L.relProm || 0).forEach((c) => down[i].add(c));
           } else if (dv.t === 'uru') rk.slice().sort((a, b) => promedio(g, a, 2) - promedio(g, b, 2)).slice(0, L.relProm || 3).forEach((c) => down[i].add(c));
           else if (dv.t === 'nac') dv.groups.forEach((ids) => { const t = P.tbl(g, d, ids); down[i].add(t[t.length - 1].cid); });
+          else if (dv.t === 'serieC' && dv.groups) { const k = Math.round((L.down || 0) / dv.groups.length); dv.groups.forEach((ids) => P.tbl(g, d, ids).slice(-k).forEach((x) => down[i].add(x.cid))); }
           else if (dv.t === 'serieC') { const t = blockTbl(g, d, 'p1').map((x) => x.cid); t.slice(-(L.down || 0)).forEach((c) => down[i].add(c)); }
           else if (dv.t === 'conf') { const t = P.tbl(g, d); down[i].add(t[t.length - 1].cid); }
           else if (L.down) rk.slice(-L.down).forEach((c) => down[i].add(c));
@@ -845,6 +864,7 @@
     const hasAbove = !!P.divAbove(d), hasBelow = !!P.divBelow(d);
     if (vk && vk[0] === 'g' && dv.t === 'grp') { if (i < (L.up || 0)) return 'z1'; if (L.po && i >= L.po.r[0] - 1 && i < L.po.r[1]) return 'z2'; return ''; }
     if (vk && vk[0] === 'g' && dv.t === 'serieD') return i < 4 ? 'z2' : '';
+    if (vk && vk[0] === 'g' && dv.t === 'serieC') return i < 2 ? 'z1' : n - i <= Math.round((L.down || 0) / 2) ? 'z3' : '';
     if (vk && vk[0] === 'g' && (dv.t === 'conf')) { const top = L.mls ? 9 : 8; return i < top ? 'z2' : ''; }
     if (vk && vk[0] === 'g' && dv.t === 'nac') return i === 0 ? 'z1' : i < 8 ? 'z2' : i === n - 1 ? 'z3' : '';
     if (vk && (vk.startsWith('ap') || vk.startsWith('cl'))) return i < (L.lig ? L.lig.top : 0) ? 'z2' : '';

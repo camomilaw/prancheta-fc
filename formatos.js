@@ -7,7 +7,8 @@
  *   'split'  Coreia: 3 turnos, depois divide em Final A (6 de cima) e Final B (6 de baixo), turno único
  *   'ac'     Apertura e Clausura (zones: 1 ou 2), cada um seguido de mata-mata (lig)
  *   'conf'   conferências (MLS/USL), turno e returno dentro da conferência, depois playoffs
- *   'serieC' Brasil C: turno único, os 8 melhores em 2 quadrangulares (ida e volta)
+ *   'serieC' Brasil C: com groups: 2 grupos de 14 (ida e volta), sobem os 2 primeiros de cada, caem os 3 últimos de cada,
+ *            final entre os líderes; sem groups: turno único e 2 quadrangulares (formato até 2026)
  *   'serieD' Brasil D: 16 grupos de 6 e mata-mata de ida e volta
  *   'uru'    Uruguai: Apertura, Intermedio (2 grupos + final), Clausura e decisão do título
  *   'nac'    Argentina 2ª: 2 zonas, final entre os líderes e "reducido" pela 2ª vaga
@@ -67,8 +68,8 @@
     { c: 'BRA', z: 'sa', rep: 85, lv: [
       { size: 20, down: 4 },
       { size: 20, up: 4, down: 4 },
-      { size: 20, t: 'serieC', down: 4 },
-      { size: 96, t: 'serieD' }],
+      { size: 28, t: 'serieC', groups: 2, down: 6 },
+      { size: 96, t: 'serieD', up: 6 }],
       cup: { lv: 3, plus: 4, two: [1, 2, 3, 4] } },
     { c: 'ARG', z: 'sa', rep: 81, lv: [
       { size: 30, t: 'ac', zones: 2, lig: { top: 8, legs: [1, 1, 1, 1] }, relAnnual: 1, relProm: 1 },
